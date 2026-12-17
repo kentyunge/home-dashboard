@@ -34,6 +34,8 @@
     { "entity": "camera.east_garage_high_resolution_channel", "name": "East garage", "triggers": [] }
   ],
 
+  "snowDay": { "sensitivity": 1, "schoolCalendar": "calendar.school" },
+
   "tasks": [
     { "name": "Bins to the curb", "entity": "input_boolean.bins_at_curb", "days": ["wed"], "from": "06:00", "until": "18:00" }
   ],

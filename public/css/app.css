@@ -82,6 +82,11 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .hourly .v { font-size: 17px; }
 .hourly, .ev .time, .ev .rel, .status-row span:last-child, .detail-when > span:first-child { font-family: var(--display); }
 .weather-headsup { font-size: 15px; color: var(--amber); }
+.snowday { display: flex; flex-direction: column; gap: 2px; padding-top: 10px; border-top: 1px solid var(--line); }
+.snowday-main { display: flex; justify-content: space-between; align-items: baseline; font-size: 16px; color: #A9CBFF; }
+.snowday-pct { font-family: var(--display); font-size: 22px; font-weight: 600; }
+.snowday-sub { font-size: 14px; color: var(--muted); }
+.snowday.is-likely .snowday-main { color: var(--amber); }
 
 .home { flex: 1; min-height: 0; }
 .card-head { display: flex; justify-content: space-between; align-items: baseline; }
