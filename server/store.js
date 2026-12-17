@@ -1,5 +1,6 @@
 import { normalizeEvent, sortEvents } from './calendar.js';
 import { buildWeather } from './weather.js';
+import { snowDayOutlook, noSchoolOn } from './snowday.js';
 import { houseExceptions, lightCount, climateSummary, sceneList, applianceStatus } from './house.js';
 
 const CALENDAR_REFRESH_MS = 5 * 60e3;
@@ -29,6 +30,7 @@ export class Store {
     this.calendarErrors = new Map();
     this.hourly = [];
     this.daily = [];
+    this.hourlyLog = new Map(); // datetime -> hourly entry, kept ~36h so last night's snow still counts at 5 AM
     this.forecastAt = 0;
     this.connected = false;
     this.lastUpdate = null;
@@ -157,7 +159,12 @@ export class Store {
       this.source.getForecast(entity, 'hourly'),
       this.source.getForecast(entity, 'daily'),
     ]);
-    if (hourly.status === 'fulfilled') this.hourly = hourly.value;
+    if (hourly.status === 'fulfilled') {
+      this.hourly = hourly.value;
+      const cutoff = this.now().getTime() - 36 * 3600e3;
+      for (const h of this.hourly) this.hourlyLog.set(h.datetime, h);
+      for (const k of this.hourlyLog.keys()) if (Date.parse(k) < cutoff) this.hourlyLog.delete(k);
+    }
     else this.log.error('Hourly forecast failed:', hourly.reason.message);
     if (daily.status === 'fulfilled') this.daily = daily.value;
     else this.log.error('Daily forecast failed:', daily.reason.message);
@@ -171,6 +178,24 @@ export class Store {
     const end = new Date(start);
     end.setDate(end.getDate() + this.config.agendaDays);
     return { start, end };
+  }
+
+  snowDay(now) {
+    const c = this.config;
+    if (!c.snowDay || !c.weather) return null;
+    const st = this.states.get(c.weather.entity);
+    const a = (st && st.attributes) || {};
+    const opts = c.snowDay;
+    const schoolEvents = opts.schoolCalendar ? this.events.get(opts.schoolCalendar) : null;
+    return snowDayOutlook({
+      hourly: [...this.hourlyLog.values()].sort((x, y) => Date.parse(x.datetime) - Date.parse(y.datetime)),
+      daily: this.daily,
+      tempUnit: a.temperature_unit || '°F',
+      precipUnit: a.precipitation_unit || 'in',
+      now,
+      opts,
+      isNoSchool: (d) => !!schoolEvents && noSchoolOn(schoolEvents, d, opts.noSchoolKeywords),
+    });
   }
 
   async activateScene(entity) {
@@ -221,6 +246,7 @@ export class Store {
       weather: c.weather
         ? buildWeather(this.states.get(c.weather.entity), this.hourly, this.daily, now)
         : null,
+      snowDay: this.snowDay(now),
       scenes: scenes.list,
       currentScene: scenes.current,
       lights: lightCount(c.lights, this.states),

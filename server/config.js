@@ -1,6 +1,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SNOW_DAY_DEFAULTS } from './snowday.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -96,6 +97,13 @@ export function loadConfig(env = process.env) {
       from: t.from || '00:00',
       until: t.until || '24:00',
     })),
+    // On by default; it only shows when snow or ice is forecast. "snowDay": false turns it off.
+    snowDay: file.snowDay === false ? null : {
+      ...SNOW_DAY_DEFAULTS,
+      ...(typeof file.snowDay === 'object' ? file.snowDay : {}),
+      schoolDays: [].concat((file.snowDay && file.snowDay.schoolDays) || SNOW_DAY_DEFAULTS.schoolDays)
+        .map((d) => String(d).slice(0, 3).toLowerCase()),
+    },
     climate: file.climate && file.climate.entity
       ? { entity: file.climate.entity, name: file.climate.name || 'Thermostat' }
       : null,

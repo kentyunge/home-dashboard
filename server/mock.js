@@ -50,7 +50,9 @@ export class MockHomeAssistant {
       this.states.set(entity_id, { entity_id, state, attributes, last_changed: now.toISOString() });
 
     if (this.config.weather) {
-      set(this.config.weather.entity, 'partlycloudy', { temperature: 54, temperature_unit: '°F', friendly_name: 'Home' });
+      const winter = [11, 0, 1].includes(now.getMonth());
+      set(this.config.weather.entity, winter ? 'cloudy' : 'partlycloudy',
+        { temperature: winter ? 29 : 54, temperature_unit: '°F', precipitation_unit: 'in', friendly_name: 'Home' });
     }
     const lightNames = ['kitchen', 'living_room', 'dining', 'hallway', 'porch', 'office', 'bedroom', 'kids_room', 'garage'];
     const lights = this.config.lights || lightNames.map((n) => `light.${n}`);
@@ -119,12 +121,32 @@ export class MockHomeAssistant {
 
   async getForecast(entity, type) {
     const now = this.now();
+    const winter = [11, 0, 1].includes(now.getMonth());
     if (type === 'daily') {
       return Array.from({ length: 5 }, (_, i) => {
         const d = new Date(now);
         d.setHours(12, 0, 0, 0);
         d.setDate(d.getDate() + i);
-        return { datetime: d.toISOString(), condition: i === 0 ? 'partlycloudy' : 'rainy', temperature: 61 - i, templow: 43 - i };
+        return winter
+          ? { datetime: d.toISOString(), condition: i === 1 ? 'snowy' : 'cloudy', temperature: 33 - i, templow: 22 - i }
+          : { datetime: d.toISOString(), condition: i === 0 ? 'partlycloudy' : 'rainy', temperature: 61 - i, templow: 43 - i };
+      });
+    }
+    if (winter) {
+      // Snow from 9 PM through 7 AM, ~4 inches by morning.
+      const base = new Date(now);
+      base.setMinutes(0, 0, 0);
+      return Array.from({ length: 48 }, (_, i) => {
+        const t = new Date(base.getTime() + (i + 1) * 3600e3);
+        const h = t.getHours();
+        const snowing = h >= 21 || h < 7;
+        return {
+          datetime: t.toISOString(),
+          condition: snowing ? 'snowy' : 'cloudy',
+          temperature: Math.round(27 + 4 * Math.sin(((h - 9) / 24) * 2 * Math.PI)),
+          precipitation: snowing ? 0.04 : 0,
+          precipitation_probability: snowing ? 85 : 10,
+        };
       });
     }
     const base = new Date(now);

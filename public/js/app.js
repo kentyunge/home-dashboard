@@ -2,7 +2,7 @@ import { h, replace, svgIcon } from './dom.js';
 import { weatherIcon } from './icons.js';
 import { createDisplay } from './display.js';
 import {
-  addDays, agendaEvents, agendaTime, dueTasks, clockParts, dayName, eventEnd, eventStart, fmtDateLong, fmtHour, fmtRange,
+  addDays, agendaEvents, agendaTime, dueTasks, parseLocalDate, clockParts, dayName, eventEnd, eventStart, fmtDateLong, fmtHour, fmtRange,
   fmtTime, fmtTimeShort, groupByDay, headsUpWhen, nextEvent, relLabel, startOfDay, whenLabel,
 } from './format.js';
 
@@ -141,7 +141,7 @@ function renderClock({ now, h24 }) {
   $('clock-date').textContent = fmtDateLong(now);
 }
 
-function renderWeather({ snap, h24 }) {
+function renderWeather({ snap, h24, now }) {
   const w = snap.weather;
   const el = $('weather');
   el.hidden = !w;
@@ -159,7 +159,32 @@ function renderWeather({ snap, h24 }) {
         h('span', { class: 't' }, fmtHour(new Date(x.time), h24)),
         h('span', { class: 'v' }, x.temperature != null ? `${x.temperature}°` : '')))),
     w.headsUp && h('div', { class: 'weather-headsup' }, weatherHeadsUpText(w.headsUp, h24)),
+    snowDayRow(snap.snowDay, now),
   );
+}
+
+/** "Snow day · Tomorrow  40%" with "2–4″ overnight · ice" underneath. */
+function snowDayRow(sd, now) {
+  if (!sd) return null;
+  return h('div', { class: sd.chance >= 50 ? 'snowday is-likely' : 'snowday' },
+    h('div', { class: 'snowday-main' },
+      h('span', null, `Snow day · ${dayName(parseLocalDate(sd.date), now)}`),
+      h('span', { class: 'snowday-pct' }, `${sd.chance}%`)),
+    h('span', { class: 'snowday-sub' }, snowDayDetail(sd)));
+}
+
+function relDay(date, now) {
+  const d = dayName(date, now);
+  return d === 'Today' || d === 'Tomorrow' ? d.toLowerCase() : d;
+}
+
+function snowDayDetail(sd) {
+  const mark = sd.unit === 'cm' ? ' cm' : '″';
+  const amount = sd.snowHigh <= 1 && sd.snowLow === 0
+    ? `Under 1${mark}`
+    : `${sd.snowLow}–${sd.snowHigh}${mark}`;
+  return [amount + ' by morning', sd.ice ? 'ice possible' : null, sd.basis === 'daily' ? 'rough estimate' : null]
+    .filter(Boolean).join(' · ');
 }
 
 function weatherHeadsUpText(hu, h24) {
@@ -455,7 +480,10 @@ function renderNight(ctx) {
   const task = dueTasks(snap.tasks, now).sort((a, b) => a.done - b.done)[0]; // unfinished first
   const midCol = h('div', null,
     h('span', { class: 'eyebrow' }, 'Heads up'),
-    task ? [h('span', { class: task.done ? 'hl' : 'warn' }, task.name), h('span', null, task.done ? 'Done ✓' : 'Not done yet')]
+    task && !task.done ? [h('span', { class: 'warn' }, task.name), h('span', null, 'Not done yet')]
+    : snap.snowDay ? [h('span', { class: snap.snowDay.chance >= 50 ? 'warn' : 'hl' }, `Snow day ${relDay(parseLocalDate(snap.snowDay.date), now)}: ${snap.snowDay.chance}%`),
+      h('span', null, snowDayDetail(snap.snowDay))]
+    : task ? [h('span', { class: 'hl' }, task.name), h('span', null, 'Done ✓')]
     : hu ? [h('span', { class: 'warn' }, hu.title), h('span', null, headsUpWhen(hu, now))]
       : w && w.headsUp ? h('span', { class: 'warn' }, weatherHeadsUpText(w.headsUp, h24))
         : h('span', null, 'Nothing tonight'));
